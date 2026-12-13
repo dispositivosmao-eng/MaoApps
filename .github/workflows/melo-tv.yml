@@ -1,22 +1,20 @@
 name: Build Melo TV
-# reintento: resolucion del plugin de Kotlin
 on:
-  push:
-    paths:
-      - '.github/workflows/melo-tv.yml'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           repository: aarush-io/melo
-          ref: v1.5.0
+          ref: a500910d8191a5de1c8519e2092acac1004b9fc1
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -25,25 +23,13 @@ jobs:
       - name: Install Android SDK packages
         run: |
           SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
-          ls "$ANDROID_HOME/cmdline-tools" || true
           yes | "$SDKM" --licenses >/dev/null 2>&1 || true
           "$SDKM" 'platforms;android-37.0' 'build-tools;37.0.0' 'cmake;3.22.1' 'ndk;27.0.12077973'
       - name: Build Melo TV release APK
-        run: chmod +x gradlew && ./gradlew :app:assembleTvRelease --no-daemon
-      - name: Package source and license (GPLv3 corresponding source)
-        run: |
-          git archive --format=tar.gz -o /tmp/melo-v1.5.0-source.tar.gz HEAD
-          cp LICENSE /tmp/melo-LICENSE-gplv3.txt
-          cp app/build/outputs/apk/tv/release/app-tv-release-unsigned.apk /tmp/Melo-TV-v1.5.0-unsigned.apk
-          ls -la /tmp/Melo-TV-v1.5.0-unsigned.apk
-      - uses: softprops/action-gh-release@v2
+        run: bash ./gradlew :app:assembleTvRelease --no-daemon
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: melo-tv-v1.5.0
-          name: Melo TV 1.5.0
-          body: |
-            Melo para Android TV, compilado desde el codigo fuente oficial v1.5.0 (https://github.com/aarush-io/melo, licencia GPLv3).
-            El APK firmado para instalar es Melo-TV-v1.5.0.apk. El APK sin firmar y el codigo fuente correspondiente se incluyen por la licencia GPL.
-          files: |
-            /tmp/Melo-TV-v1.5.0-unsigned.apk
-            /tmp/melo-v1.5.0-source.tar.gz
-            /tmp/melo-LICENSE-gplv3.txt
+          name: melo-tv-v1.5.0-unsigned
+          path: app/build/outputs/apk/tv/release/app-tv-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
