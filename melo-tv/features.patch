@@ -1,0 +1,314 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 3d1b9ad..8aa55b2 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -77,6 +77,8 @@ android {
+         create("tv") {
+             dimension = "device"
+             applicationIdSuffix = ".tv"
++            versionCode = 14
++            versionNameSuffix = "-tv.2"
+             buildConfigField("boolean", "IS_TV", "true")
+         }
+         // The phone app under a package name ColorOS (Fluid Cloud) and OriginOS (Atomic Island)
+diff --git a/app/src/tv/AndroidManifest.xml b/app/src/tv/AndroidManifest.xml
+index ee34ef5..4174673 100644
+--- a/app/src/tv/AndroidManifest.xml
++++ b/app/src/tv/AndroidManifest.xml
+@@ -1,10 +1,18 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:tools="http://schemas.android.com/tools">
+ 
+     <uses-feature android:name="android.software.leanback" android:required="false" />
+     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+ 
+-    <application android:banner="@drawable/tv_banner">
++    <application android:banner="@drawable/tv_banner" android:label="@string/tv_app_name"
++        tools:replace="android:label">
++        <!-- Standard launchers must not open the touch UI from the TV package. -->
++        <activity-alias android:name="in.melo.LauncherMint" tools:node="remove" />
++        <activity-alias android:name="in.melo.LauncherIce" tools:node="remove" />
++        <activity-alias android:name="in.melo.LauncherAmethyst" tools:node="remove" />
++        <activity-alias android:name="in.melo.LauncherEmerald" tools:node="remove" />
++        <activity-alias android:name="in.melo.LauncherMono" tools:node="remove" />
+         <activity
+             android:name="in.melo.tv.TvActivity"
+             android:exported="true"
+@@ -12,7 +20,11 @@
+             android:screenOrientation="landscape"
+             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation"
+             android:banner="@drawable/tv_banner"
+-            android:label="@string/app_name">
++            android:label="@string/tv_app_name">
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN" />
++                <category android:name="android.intent.category.LAUNCHER" />
++            </intent-filter>
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN" />
+                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+diff --git a/app/src/tv/java/in/melo/tv/TvKit.kt b/app/src/tv/java/in/melo/tv/TvKit.kt
+index 9fe0092..3e9ace4 100644
+--- a/app/src/tv/java/in/melo/tv/TvKit.kt
++++ b/app/src/tv/java/in/melo/tv/TvKit.kt
+@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.Canvas
+ import androidx.compose.foundation.ExperimentalFoundationApi
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.border
+ import androidx.compose.foundation.combinedClickable
+ import androidx.compose.foundation.focusGroup
+ import androidx.compose.foundation.gestures.BringIntoViewSpec
+@@ -104,8 +105,8 @@ private val LiftSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 420f)
+ private val LiftDpSpring = spring<Dp>(dampingRatio = 1f, stiffness = 420f)
+ 
+ /**
+- * The focused element lifts towards the viewer: it grows and casts a soft shadow, and is never
+- * outlined. Scale and shadow live on one render layer, read in the draw phase, so moving focus
++ * The focused element has a high-contrast ring, grows and casts a soft shadow.
++ * Scale and shadow live on one render layer, read in the draw phase, so moving focus
+  * recomposes nothing beneath this modifier.
+  */
+ @Composable
+@@ -142,6 +143,12 @@ fun Modifier.tvLift(
+             ambientShadowColor = Color.Black
+             spotShadowColor = Color.Black
+         }
++        .then(
++            if (focused) Modifier
++                .border(5.dp, Color(0xFF0B0B0D), shape)
++                .border(3.dp, Color(0xFFFFD54F), shape)
++            else Modifier,
++        )
+ }
+ 
+ /** Click (and optional long press) with no ripple; on TV this is also the focus target. */
+diff --git a/app/src/tv/java/in/melo/tv/TvLyrics.kt b/app/src/tv/java/in/melo/tv/TvLyrics.kt
+new file mode 100644
+index 0000000..74ea420
+--- /dev/null
++++ b/app/src/tv/java/in/melo/tv/TvLyrics.kt
+@@ -0,0 +1,75 @@
++package `in`.melo.tv
++
++import android.view.KeyEvent
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.itemsIndexed
++import androidx.compose.foundation.lazy.rememberLazyListState
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.SkipPrevious
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.input.key.KeyEventType
++import androidx.compose.ui.input.key.onPreviewKeyEvent
++import androidx.compose.ui.input.key.type
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import `in`.melo.MeloModel
++import `in`.melo.R
++import kotlinx.coroutines.launch
++
++@Composable
++internal fun TvLyricsScreen(model: MeloModel, trackId: String, title: String, positionMs: Long, onClose: () -> Unit) {
++    val state by model.ui.stablePlayerState.collectAsState()
++    val offset by model.ui.lyricsSyncOffset.collectAsState(initial = 0)
++    LaunchedEffect(trackId) { model.ui.loadLyricsForCurrentSong() }
++    val current = state.takeIf { it.currentSong?.id == trackId }
++    val lyrics = current?.lyrics
++    val timed = lyrics?.synced.orEmpty()
++    val lines = if (timed.isEmpty()) lyrics?.plain.orEmpty() else remember(timed) { timed.map { it.line } }
++    val active = timed.indexOfLast { it.time.toLong() <= positionMs + offset }
++    val list = rememberLazyListState()
++    val scope = rememberCoroutineScope()
++    var manual by remember(trackId) { mutableStateOf(false) }
++    LaunchedEffect(trackId, active, manual, lines.size) {
++        if (!manual && lines.isNotEmpty()) list.scrollToItem((active - 1).coerceIn(0, lines.lastIndex))
++    }
++    Column(
++        modifier = Modifier.fillMaxSize().background(TvGlass.Canvas).padding(horizontal = 72.dp, vertical = 24.dp)
++            .onPreviewKeyEvent { event ->
++                if (event.type != KeyEventType.KeyDown || lines.isEmpty()) return@onPreviewKeyEvent false
++                val delta = when (event.nativeKeyEvent.keyCode) {
++                    KeyEvent.KEYCODE_DPAD_UP -> -1
++                    KeyEvent.KEYCODE_DPAD_DOWN -> 1
++                    else -> return@onPreviewKeyEvent false
++                }
++                manual = true
++                scope.launch { list.scrollToItem((list.firstVisibleItemIndex + delta).coerceIn(0, lines.lastIndex)) }
++                true
++            },
++        verticalArrangement = Arrangement.spacedBy(12.dp),
++    ) {
++        TvActionButton(stringResource(R.string.tv_lyrics_back), Icons.Rounded.SkipPrevious, onClose, Modifier.tvInitialFocus())
++        Text(title, style = TvType.LargeTitle, maxLines = 1)
++        if (lines.isEmpty()) {
++            Text(stringResource(if (current == null || current.isLoadingLyrics) R.string.lyrics_loading else R.string.lyrics_not_found), style = TvType.Body)
++        } else LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(12.dp)) {
++            itemsIndexed(lines) { index, line ->
++                Text(line, color = if (timed.isEmpty() || index == active) TvGlass.TextPrimary else TvGlass.TextSecondary,
++                    style = if (index == active) TvType.Title else TvType.Headline)
++            }
++        }
++    }
++}
+diff --git a/app/src/tv/java/in/melo/tv/TvNowPlaying.kt b/app/src/tv/java/in/melo/tv/TvNowPlaying.kt
+index 5fa4b06..6e6db84 100644
+--- a/app/src/tv/java/in/melo/tv/TvNowPlaying.kt
++++ b/app/src/tv/java/in/melo/tv/TvNowPlaying.kt
+@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Favorite
+ import androidx.compose.material.icons.rounded.FavoriteBorder
++import androidx.compose.material.icons.rounded.MusicNote
+ import androidx.compose.material.icons.rounded.Pause
+ import androidx.compose.material.icons.rounded.PlayArrow
+ import androidx.compose.material.icons.rounded.Radio
+@@ -37,6 +38,8 @@ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
+@@ -57,7 +60,8 @@ fun TvNowPlayingScreen(model: MeloModel, keys: SharedFlow<Int>, onClose: () -> U
+     val playback by model.player.state.collectAsState()
+     val track = playback.track ?: return
+     val liked = rememberLiked(model, track)
+-    BackHandler(onBack = onClose)
++    var lyricsOpen by remember { mutableStateOf(false) }
++    BackHandler(onBack = if (lyricsOpen) ({ lyricsOpen = false }) else onClose)
+     // The remote's own seek keys skip ten seconds, wherever focus is.
+     LaunchedEffect(keys) {
+         keys.collect { code ->
+@@ -68,6 +72,10 @@ fun TvNowPlayingScreen(model: MeloModel, keys: SharedFlow<Int>, onClose: () -> U
+             }
+         }
+     }
++    if (lyricsOpen) {
++        TvLyricsScreen(model, track.id, track.title, playback.positionMs.toLong(), onClose = { lyricsOpen = false })
++        return
++    }
+     Box(modifier = Modifier.fillMaxSize().background(TvGlass.Canvas)) {
+         // The phone's full-player backdrop: the cover's colours blended into one mesh.
+         PlayerMeshBackdrop(artworkUrl = tvArtwork(track.imageUrl, 300), modifier = Modifier.fillMaxSize())
+@@ -139,6 +147,11 @@ fun TvNowPlayingScreen(model: MeloModel, keys: SharedFlow<Int>, onClose: () -> U
+                             size = 42.dp,
+                         )
+                     }
++                    TvActionButton(
++                        label = stringResource(R.string.tv_lyrics),
++                        icon = Icons.Rounded.MusicNote,
++                        onClick = { lyricsOpen = true },
++                    )
+                 }
+             }
+             val upNext = remember(playback.queue, playback.index) {
+diff --git a/app/src/tv/java/in/melo/tv/TvScreens.kt b/app/src/tv/java/in/melo/tv/TvScreens.kt
+index 0439e15..f496175 100644
+--- a/app/src/tv/java/in/melo/tv/TvScreens.kt
++++ b/app/src/tv/java/in/melo/tv/TvScreens.kt
+@@ -108,7 +108,7 @@ private fun TvShelfPage(
+ 
+ /** A labelled capsule button for a page's actions: Play, Shuffle, Radio, Like. */
+ @Composable
+-private fun TvActionButton(
++internal fun TvActionButton(
+     label: String,
+     icon: ImageVector,
+     onClick: () -> Unit,
+@@ -451,6 +451,9 @@ fun TvSettingsScreen(model: MeloModel) {
+     val context = LocalContext.current
+     val account by model.youTubeAccount.collectAsState()
+     val playback by model.player.state.collectAsState()
++    val settings by model.ui.settings.collectAsState()
++    val models by `in`.melo.playback.smart.AutomixModels.state.collectAsState()
++    val modelMb = (`in`.melo.playback.smart.AutomixModels.totalBytes / 1_000_000).toInt()
+     val state = rememberLazyListState()
+     LazyColumn(
+         state = state,
+@@ -487,6 +490,31 @@ fun TvSettingsScreen(model: MeloModel) {
+                 onClick = { model.player.repeat() },
+             )
+         }
++        item {
++            TvListRow(
++                title = stringResource(R.string.settings_automix_title),
++                value = stringResource(if (settings.automixEnabled) R.string.tv_enabled else R.string.tv_disabled),
++                onClick = { model.ui.updateSettings { it.copy(automixEnabled = !it.automixEnabled) } },
++            )
++        }
++        item {
++            val state = models
++            val title = stringResource(R.string.settings_automix_model_title)
++            when (state) {
++                is `in`.melo.playback.smart.AutomixModels.State.Downloading -> TvListRow(title = title,
++                    subtitle = stringResource(R.string.tv_automix_downloading, (state.fraction * 100).toInt()),
++                    enabled = false, onClick = {})
++                `in`.melo.playback.smart.AutomixModels.State.Ready -> TvListRow(title = title,
++                    subtitle = stringResource(R.string.settings_automix_model_ready, modelMb), enabled = false, onClick = {})
++                `in`.melo.playback.smart.AutomixModels.State.Failed -> TvListRow(title = title,
++                    subtitle = stringResource(R.string.settings_automix_model_failed),
++                    value = stringResource(R.string.settings_automix_model_retry),
++                    onClick = { `in`.melo.playback.smart.AutomixModels.download() })
++                `in`.melo.playback.smart.AutomixModels.State.Missing -> TvListRow(title = title,
++                    value = stringResource(R.string.settings_automix_model_download, modelMb),
++                    onClick = { `in`.melo.playback.smart.AutomixModels.download() })
++            }
++        }
+         item { TvListRow(title = stringResource(R.string.tv_refresh_home), onClick = { model.refreshHome() }) }
+         item { TvListHeader(stringResource(R.string.tv_settings_about)) }
+         item { TvListRow(title = stringResource(R.string.tv_version), value = BuildConfig.VERSION_NAME, onClick = {}) }
+diff --git a/app/src/tv/res/values-es/tv_features.xml b/app/src/tv/res/values-es/tv_features.xml
+new file mode 100644
+index 0000000..16612ba
+--- /dev/null
++++ b/app/src/tv/res/values-es/tv_features.xml
+@@ -0,0 +1,7 @@
++<resources>
++    <string name="tv_lyrics">Letras</string>
++    <string name="tv_lyrics_back">Volver al reproductor</string>
++    <string name="tv_enabled">Activado</string>
++    <string name="tv_disabled">Desactivado</string>
++    <string name="tv_automix_downloading">Descargando AutoMix… %1$d%%</string>
++</resources>
+diff --git a/app/src/tv/res/values/tv_features.xml b/app/src/tv/res/values/tv_features.xml
+new file mode 100644
+index 0000000..76c2ddd
+--- /dev/null
++++ b/app/src/tv/res/values/tv_features.xml
+@@ -0,0 +1,7 @@
++<resources>
++    <string name="tv_lyrics">Lyrics</string>
++    <string name="tv_lyrics_back">Back to player</string>
++    <string name="tv_enabled">On</string>
++    <string name="tv_disabled">Off</string>
++    <string name="tv_automix_downloading">Downloading AutoMix… %1$d%%</string>
++</resources>
+diff --git a/app/src/tv/res/values/tv_strings.xml b/app/src/tv/res/values/tv_strings.xml
+index fb93bd5..0af1a0c 100644
+--- a/app/src/tv/res/values/tv_strings.xml
++++ b/app/src/tv/res/values/tv_strings.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
++    <string name="tv_app_name" translatable="false">Melo TV</string>
+     <string name="tv_home">Home</string>
+     <string name="tv_explore">Explore</string>
+     <string name="tv_library">Library</string>

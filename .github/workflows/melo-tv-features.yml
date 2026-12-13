@@ -1,7 +1,7 @@
-name: Build Melo TV focus candidate
+name: Build Melo TV lyrics and AutoMix candidate
 on:
   push:
-    branches: [melo-tv-focus-ci]
+    branches: [melo-tv-features-ci]
 permissions:
   contents: read
 jobs:
@@ -24,8 +24,8 @@ jobs:
           java-version: '17'
       - name: Prepare source and Android SDK
         run: |
-          git -C upstream apply --check "$GITHUB_WORKSPACE/melo-tv/focus.patch"
-          git -C upstream apply "$GITHUB_WORKSPACE/melo-tv/focus.patch"
+          git -C upstream apply --check "$GITHUB_WORKSPACE/melo-tv/features.patch"
+          git -C upstream apply "$GITHUB_WORKSPACE/melo-tv/features.patch"
           SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
           yes | "$SDKM" --licenses >/dev/null 2>&1 || true
           "$SDKM" 'platforms;android-37.0' 'build-tools;37.0.0' 'cmake;3.22.1' 'ndk;27.0.12077973'
@@ -34,7 +34,7 @@ jobs:
         run: bash ./gradlew :app:assembleTvRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: melo-tv-focus-unsigned
+          name: melo-tv-features-unsigned
           path: upstream/app/build/outputs/apk/tv/release/app-tv-release-unsigned.apk
           if-no-files-found: error
           retention-days: 7
