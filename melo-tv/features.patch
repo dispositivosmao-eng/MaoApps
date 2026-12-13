@@ -87,10 +87,10 @@ index 9fe0092..3e9ace4 100644
  /** Click (and optional long press) with no ripple; on TV this is also the focus target. */
 diff --git a/app/src/tv/java/in/melo/tv/TvLyrics.kt b/app/src/tv/java/in/melo/tv/TvLyrics.kt
 new file mode 100644
-index 0000000..74ea420
+index 0000000..39bd1c9
 --- /dev/null
 +++ b/app/src/tv/java/in/melo/tv/TvLyrics.kt
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,78 @@
 +package `in`.melo.tv
 +
 +import android.view.KeyEvent
@@ -126,9 +126,12 @@ index 0000000..74ea420
 +@Composable
 +internal fun TvLyricsScreen(model: MeloModel, trackId: String, title: String, positionMs: Long, onClose: () -> Unit) {
 +    val state by model.ui.stablePlayerState.collectAsState()
-+    val offset by model.ui.lyricsSyncOffset.collectAsState(initial = 0)
-+    LaunchedEffect(trackId) { model.ui.loadLyricsForCurrentSong() }
-+    val current = state.takeIf { it.currentSong?.id == trackId }
++    val offset by model.ui.lyricsSyncOffset.collectAsState()
++    val matchesTrack = state.currentSong?.id == trackId
++    LaunchedEffect(trackId, matchesTrack) {
++        if (matchesTrack) model.ui.loadLyricsForCurrentSong()
++    }
++    val current = state.takeIf { matchesTrack }
 +    val lyrics = current?.lyrics
 +    val timed = lyrics?.synced.orEmpty()
 +    val lines = if (timed.isEmpty()) lyrics?.plain.orEmpty() else remember(timed) { timed.map { it.line } }
