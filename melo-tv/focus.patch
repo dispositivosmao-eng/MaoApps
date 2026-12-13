@@ -1,0 +1,98 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 3d1b9ad..41a459e 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -77,6 +77,8 @@ android {
+         create("tv") {
+             dimension = "device"
+             applicationIdSuffix = ".tv"
++            versionCode = 13
++            versionNameSuffix = "-tv.1"
+             buildConfigField("boolean", "IS_TV", "true")
+         }
+         // The phone app under a package name ColorOS (Fluid Cloud) and OriginOS (Atomic Island)
+diff --git a/app/src/tv/AndroidManifest.xml b/app/src/tv/AndroidManifest.xml
+index ee34ef5..4174673 100644
+--- a/app/src/tv/AndroidManifest.xml
++++ b/app/src/tv/AndroidManifest.xml
+@@ -1,10 +1,18 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:tools="http://schemas.android.com/tools">
+ 
+     <uses-feature android:name="android.software.leanback" android:required="false" />
+     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+ 
+-    <application android:banner="@drawable/tv_banner">
++    <application android:banner="@drawable/tv_banner" android:label="@string/tv_app_name"
++        tools:replace="android:label">
++        <!-- Standard launchers must not open the touch UI from the TV package. -->
++        <activity-alias android:name="in.melo.LauncherMint" tools:node="remove" />
++        <activity-alias android:name="in.melo.LauncherIce" tools:node="remove" />
++        <activity-alias android:name="in.melo.LauncherAmethyst" tools:node="remove" />
++        <activity-alias android:name="in.melo.LauncherEmerald" tools:node="remove" />
++        <activity-alias android:name="in.melo.LauncherMono" tools:node="remove" />
+         <activity
+             android:name="in.melo.tv.TvActivity"
+             android:exported="true"
+@@ -12,7 +20,11 @@
+             android:screenOrientation="landscape"
+             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation"
+             android:banner="@drawable/tv_banner"
+-            android:label="@string/app_name">
++            android:label="@string/tv_app_name">
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN" />
++                <category android:name="android.intent.category.LAUNCHER" />
++            </intent-filter>
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN" />
+                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+diff --git a/app/src/tv/java/in/melo/tv/TvKit.kt b/app/src/tv/java/in/melo/tv/TvKit.kt
+index 9fe0092..3e9ace4 100644
+--- a/app/src/tv/java/in/melo/tv/TvKit.kt
++++ b/app/src/tv/java/in/melo/tv/TvKit.kt
+@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.Canvas
+ import androidx.compose.foundation.ExperimentalFoundationApi
+ import androidx.compose.foundation.background
++import androidx.compose.foundation.border
+ import androidx.compose.foundation.combinedClickable
+ import androidx.compose.foundation.focusGroup
+ import androidx.compose.foundation.gestures.BringIntoViewSpec
+@@ -104,8 +105,8 @@ private val LiftSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 420f)
+ private val LiftDpSpring = spring<Dp>(dampingRatio = 1f, stiffness = 420f)
+ 
+ /**
+- * The focused element lifts towards the viewer: it grows and casts a soft shadow, and is never
+- * outlined. Scale and shadow live on one render layer, read in the draw phase, so moving focus
++ * The focused element has a high-contrast ring, grows and casts a soft shadow.
++ * Scale and shadow live on one render layer, read in the draw phase, so moving focus
+  * recomposes nothing beneath this modifier.
+  */
+ @Composable
+@@ -142,6 +143,12 @@ fun Modifier.tvLift(
+             ambientShadowColor = Color.Black
+             spotShadowColor = Color.Black
+         }
++        .then(
++            if (focused) Modifier
++                .border(5.dp, Color(0xFF0B0B0D), shape)
++                .border(3.dp, Color(0xFFFFD54F), shape)
++            else Modifier,
++        )
+ }
+ 
+ /** Click (and optional long press) with no ripple; on TV this is also the focus target. */
+diff --git a/app/src/tv/res/values/tv_strings.xml b/app/src/tv/res/values/tv_strings.xml
+index fb93bd5..0af1a0c 100644
+--- a/app/src/tv/res/values/tv_strings.xml
++++ b/app/src/tv/res/values/tv_strings.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
++    <string name="tv_app_name" translatable="false">Melo TV</string>
+     <string name="tv_home">Home</string>
+     <string name="tv_explore">Explore</string>
+     <string name="tv_library">Library</string>
