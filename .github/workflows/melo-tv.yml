@@ -23,8 +23,10 @@ jobs:
           cache: gradle
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'cmake;3.22.1' 'ndk;27.0.12077973'
+          SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          ls "$ANDROID_HOME/cmdline-tools" || true
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          "$SDKM" 'platforms;android-37.0' 'build-tools;37.0.0' 'cmake;3.22.1' 'ndk;27.0.12077973'
       - name: Build Melo TV release APK
         run: ./gradlew :app:assembleTvRelease --no-daemon
       - name: Package source and license (GPLv3 corresponding source)
